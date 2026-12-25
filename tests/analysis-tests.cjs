@@ -92,4 +92,43 @@ equal(A.result(balance).delta.total, 0);
 equal(A.result(balance).same, balance.shoppers.length);
 equal(A.result(balance).faster, 0);
 equal(A.result(balance).slower, 0);
+// Search-share comparison, recomputed from the completed shoppers in each drained run.
+function shareRuns(params) { return A.SHARES.map(share => drain(Object.assign({}, params, { share }))); }
+for (const id of ['cheap', 'costly', 'express']) {
+  const runs = shareRuns(M.preset(id)), study = A.shareSeed(runs), pooled = A.shareSummary([study]);
+  const maps = runs.map(s => new Map(s.experiment.completed.map(x => [x.id, x])));
+  equal(study.levels[0].searchers, 0);
+  equal(study.levels[4].searchers, runs[4].shoppers.length);
+  study.steps.forEach((step, i) => {
+    let switched = 0, switchedCount = 0, others = 0, dropped = 0;
+    for (const [key, now] of maps[i + 1]) {
+      const was = maps[i].get(key), change = (now.end - now.arrival) - (was.end - was.arrival);
+      if (was.search && !now.search) dropped++;
+      if (!was.search && now.search) { switched += change; switchedCount++; } else others += change;
+    }
+    equal(dropped, 0);
+    equal(step.switched, { count: switchedCount, sum: switched });
+    equal(step.others, { count: maps[i].size - switchedCount, sum: others });
+    close(pooled.steps[i].all.mean, pooled.levels[i + 1].mean - pooled.levels[i].mean);
+  });
+  assert.throws(() => A.shareSeed(runs.slice(0, 4))); checks++;
+  assert.throws(() => A.shareSeed(runs.slice().reverse())); checks++;
+}
+const shareParams = M.preset('cheap'), mixedStreams = shareRuns(shareParams);
+mixedStreams[2] = drain(Object.assign({}, shareParams, { share: 50, seed: 7 }));
+assert.throws(() => A.shareSeed(mixedStreams)); checks++;
+assert.throws(() => A.shareSeed(A.SHARES.map(share => M.start(Object.assign({}, shareParams, { share }))))); checks++;
+const noShoppers = A.shareSummary([A.shareSeed(shareRuns(Object.assign({}, shareParams, { arrival: 0 })))]);
+equal(noShoppers.count, 0);
+equal(noShoppers.best, []);
+equal(noShoppers.levels[0].mean, null);
+// Unequal seeds are pooled by shopper, not averaged seed by seed.
+const handSeed = (count, sum) => ({ levels: A.SHARES.map(share => ({ share, count, searchers: 0, sum })),
+  steps: A.SHARES.slice(1).map(() => ({ switched: { count: 1, sum: -4 }, others: { count: count - 1, sum: 2 } })) });
+const handPooled = A.shareSummary([handSeed(2, 20), handSeed(6, 100)]);
+equal(handPooled.levels[0].mean, 15);
+equal(handPooled.best, A.SHARES);
+equal(handPooled.steps[0].switched.mean, -4);
+close(handPooled.steps[0].others.mean, 4 / 6);
+equal(handPooled.steps[0].all.mean, -0.5);
 console.log(JSON.stringify({ checks, failures: 0, paired_ledger: 'pass', seed_trials: trialRows.length, csv: 'pass' }));

@@ -60,6 +60,51 @@
       faster: values.filter(function (v) { return v < 0; }).length, same: values.filter(function (v) { return v === 0; }).length,
       slower: values.filter(function (v) { return v > 0; }).length };
   }
+  // Draw 4 is compared with the share, so a higher share keeps every earlier searcher and adds new ones.
+  var SHARES = [0, 25, 50, 75, 100];
+  function shareSeed(states) {
+    var runs = states.map(function (state, i) {
+      var rows = pairs(state);
+      if (rows === null) throw new Error('Drain every search-share run before comparing.');
+      if (state.params.share !== SHARES[i] || settings.some(function (k) { return k !== 'share' && state.params[k] !== states[0].params[k]; })) {
+        throw new Error('Search-share runs must differ only in share.');
+      }
+      return rows;
+    });
+    if (runs.length !== SHARES.length) throw new Error('Record every search share.');
+    function total(rows) { return rows.reduce(function (sum, r) { return sum + r.experimentTimes.total; }, 0); }
+    return { seed: states[0].params.seed,
+      levels: runs.map(function (rows, i) {
+        return { share: SHARES[i], count: rows.length, searchers: rows.filter(function (r) { return r.search; }).length, sum: total(rows) };
+      }),
+      steps: runs.slice(1).map(function (rows, i) {
+        var old = new Map(runs[i].map(function (r) { return [r.id, r]; }));
+        var step = { from: SHARES[i], to: SHARES[i + 1], switched: { count: 0, sum: 0 }, others: { count: 0, sum: 0 } };
+        rows.forEach(function (r) {
+          var was = old.get(r.id), group = r.search !== was.search ? step.switched : step.others;
+          group.count++; group.sum += r.experimentTimes.total - was.experimentTimes.total;
+        });
+        return step;
+      }) };
+  }
+  // Pools shoppers across seeds, so the two groups' changes add up to the overall change.
+  function shareSummary(seeds) {
+    function pool(parts) {
+      var count = parts.reduce(function (n, p) { return n + p.count; }, 0), sum = parts.reduce(function (n, p) { return n + p.sum; }, 0);
+      return { count: count, sum: sum, mean: count ? sum / count : null };
+    }
+    var levels = SHARES.map(function (share, i) {
+      var parts = seeds.map(function (s) { return s.levels[i]; });
+      return Object.assign({ share: share, searchers: parts.reduce(function (n, p) { return n + p.searchers; }, 0) }, pool(parts));
+    });
+    var least = Math.min.apply(null, levels.map(function (l) { return l.sum; }));
+    return { seeds: seeds.length, count: levels[0].count, levels: levels,
+      best: levels[0].count ? levels.filter(function (l) { return l.sum === least; }).map(function (l) { return l.share; }) : [],
+      steps: SHARES.slice(1).map(function (share, i) {
+        var switched = pool(seeds.map(function (s) { return s.steps[i].switched; })), others = pool(seeds.map(function (s) { return s.steps[i].others; }));
+        return { from: SHARES[i], to: share, switched: switched, others: others, all: pool([switched, others]) };
+      }) };
+  }
   function csv(rows) {
     return rows.map(function (row) { return row.map(function (v) {
       return '"' + (v === null || v === undefined ? '' : String(v)).replace(/"/g, '""') + '"';
@@ -85,5 +130,5 @@
     })));
   }
   return { times: times, distribution: distribution, pairs: pairs, cohort: cohort, summarize: summarize, result: result,
-    seedFor: seedFor, trial: trial, trialsSummary: trialsSummary, comparisonCSV: comparisonCSV, trialsCSV: trialsCSV };
+    seedFor: seedFor, trial: trial, trialsSummary: trialsSummary, SHARES: SHARES, shareSeed: shareSeed, shareSummary: shareSummary, comparisonCSV: comparisonCSV, trialsCSV: trialsCSV };
 });

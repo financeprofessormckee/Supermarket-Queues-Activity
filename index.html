@@ -134,6 +134,17 @@
       <p class="help">Each nonempty seed gets equal weight in the summary. Empty trials have no mean and are excluded. This deterministic sensitivity check is not a confidence interval or a probability that a policy is best. Changing settings clears these results.</p>
       </details>
     </section>
+    <section class="card" aria-labelledby="share-heading">
+      <p class="eyebrow">Who gains from information?</p><h2 id="share-heading" tabindex="-1">What happens as more shoppers search?</h2>
+      <details id="share-panel" class="lab-panel"><summary>Open the search-share comparison</summary>
+      <p>Send the same shoppers through the experiment store with 0%, 25%, 50%, 75% and 100% of them searching. Each rise in the share keeps the earlier searchers and adds new ones, so you can see what happens to the new searchers and to everyone else.</p>
+      <p>This uses your applied settings except the search share, with twelve consecutive seeds starting at the applied seed. Before you run it, predict: will the new searchers gain, and will the others gain or lose?</p>
+      <div class="buttons"><button id="share-start" class="primary" type="button">Compare five search shares</button><button id="share-stop" type="button" disabled>Stop search-share runs</button></div>
+      <p id="share-status" class="status" tabindex="-1" role="status">No search-share runs yet.</p>
+      <div id="share-results"></div>
+      <p class="help">Every shopper gets equal weight. The share is set for each run; shoppers do not choose whether to search in response to the results. Changing settings clears these results.</p>
+      </details>
+    </section>
     <section class="card" aria-labelledby="prompts-heading">
       <h2 id="prompts-heading">Optional guided experiments</h2>
       <p>Each question loads its own fixed scenario. Finish the comparison, choose an answer, and check. These examples do not establish a universal best policy.</p>

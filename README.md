@@ -19,6 +19,8 @@ This activity is a browser adaptation of Proposal 8 in David Friedman's
 
 * **Queues:** four lanes, baskets of 1–30 items, service time = items + 3.
 * **Paired comparison:** both stores see the same arrivals, so differences come from policy alone.
+* **Search shares:** an optional comparison runs the same shoppers with 0% to 100% of them
+  searching, and separates the change for new searchers from the change for everyone else.
 * **Self-checks:** four optional prompts on balancing, workload information, costly search, and express capacity.
 
 The full model, its adaptations from Friedman's description, and acceptance cases are in

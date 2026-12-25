@@ -4,6 +4,7 @@
   var keys = Object.keys(M.LIMITS), $ = function (id) { return document.getElementById(id); };
   var A = SupermarketAnalysis, L = SupermarketLabView, inspectId = null;
   var repeatTimer = null, repeatRunning = false, repeatState = null, repeatRows = [], repeatParams = null, repeatCount = 12;
+  var shareTimer = null, shareRunning = false, shareState = null, shareRuns = [], shareRows = [], shareParams = null;
   function announce(text) { $('announcement').textContent = text; }
   function clearSuccess() { $('prompt-feedback').textContent = ''; $('prompt-feedback').removeAttribute('data-correct'); }
   function controls() {
@@ -16,6 +17,9 @@
     $('play').disabled = $('play').disabled || repeatRunning;
     $('repeat-start').disabled = dirty || repeatRunning || busy;
     $('repeat-stop').disabled = !repeatRunning;
+    if (shareRunning) ['step', 'finish', 'play', 'repeat-start'].forEach(function (id) { $(id).disabled = true; });
+    $('share-start').disabled = dirty || repeatRunning || shareRunning || busy;
+    $('share-stop').disabled = !shareRunning;
     $('export-trials').disabled = !repeatRows.length || repeatRunning;
     var count = state.baseline.admitted, selected = inspectId || count;
     $('inspect-shopper').disabled = !count; $('inspect-shopper').max = count;
@@ -62,7 +66,7 @@
     $('scenario-description').textContent = dirty ? 'Edits are staged. Apply them to start a new paired comparison.' : active ? descriptions[active.dataset.preset] : 'Custom experiment. Keep the arrival settings fixed when comparing policies.';
   }
   function reset(p, message) {
-    pause(); clearTrials(); inspectId = null; $('inspector-error').textContent = ''; $('inspect-shopper').removeAttribute('aria-invalid');
+    pause(); clearTrials(); clearShares(); inspectId = null; $('inspector-error').textContent = ''; $('inspect-shopper').removeAttribute('aria-invalid');
     state = M.start(p); syncFields(); clearSuccess(); render(); announce(message);
   }
   function clearPrompt() {
@@ -70,7 +74,7 @@
   }
   function markDirty() {
     var wasDirty = dirty, wasRunning = mode !== null;
-    pause(); clearTrials(); dirty = true; clearSuccess(); $('draft-status').textContent = 'Unapplied edits. Apply and restart, or Restart to discard these edits.'; controls();
+    pause(); clearTrials(); clearShares(); dirty = true; clearSuccess(); $('draft-status').textContent = 'Unapplied edits. Apply and restart, or Restart to discard these edits.'; controls();
     // Announce once when edits start, not on every keystroke.
     if (!wasDirty) announce((wasRunning ? 'Run paused for unapplied edits.' : 'Unapplied edits.') + ' Apply and restart, or Restart to discard these edits.');
     $('run-status').textContent = 'Paused for unapplied settings; the current comparison is retained.';
@@ -117,6 +121,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && mode) { pause(); render(); announce('Paused because the page was hidden.'); }
     if (document.hidden && repeatRunning) stopTrials('Stopped because the page was hidden.');
+    if (document.hidden && shareRunning) stopShares('Stopped because the page was hidden.');
   });
   Object.keys(M.PROMPTS).forEach(function (id) {
     var p = M.PROMPTS[id], button = document.createElement('button'); button.type = 'button'; button.textContent = p.title; button.dataset.prompt = id;
@@ -191,6 +196,47 @@
     if (hadFocus) $('repeat-stop').focus(); repeatTimer = setTimeout(trialBatch, 0);
   });
   $('repeat-stop').addEventListener('click', function () { stopTrials('Stopped.'); });
+  function clearShares() {
+    clearTimeout(shareTimer);
+    shareTimer = null; shareRunning = false; shareState = null; shareRuns = []; shareRows = []; shareParams = null;
+    L.shares(null); $('share-status').textContent = 'No search-share runs yet.';
+  }
+  function endShares(message) {
+    var hadFocus = document.activeElement === $('share-stop');
+    clearTimeout(shareTimer);
+    shareTimer = null; shareRunning = false; shareState = null; shareRuns = [];
+    $('share-status').textContent = message;
+    L.shares(shareRows.length ? A.shareSummary(shareRows) : null); controls();
+    if (hadFocus) $('share-status').focus();
+  }
+  function stopShares(reason) {
+    endShares(reason + ' ' + shareRows.length + ' of ' + repeatCount + ' seeds complete. Partial results include only seeds with all five shares finished.');
+  }
+  function startShare() {
+    return M.start(Object.assign({}, shareParams, { seed: A.seedFor(shareParams.seed, shareRows.length), share: A.SHARES[shareRuns.length] }));
+  }
+  function shareBatch() {
+    if (!shareRunning) return;
+    shareState = M.advanceMany(shareState, 200);
+    if (M.finished(shareState)) {
+      shareRuns.push(shareState);
+      if (shareRuns.length === A.SHARES.length) {
+        shareRows.push(A.shareSeed(shareRuns)); shareRuns = [];
+        $('share-status').textContent = shareRows.length + ' of ' + repeatCount + ' seeds complete.';
+        if (shareRows.length === repeatCount) { endShares($('share-status').textContent); return; }
+      }
+      shareState = startShare();
+    }
+    shareTimer = setTimeout(shareBatch, 0);
+  }
+  $('share-start').addEventListener('click', function () {
+    var hadFocus = document.activeElement === $('share-start');
+    pause(); clearShares(); shareParams = Object.assign({}, state.params); shareState = startShare(); shareRunning = true;
+    $('share-status').textContent = 'Running five search shares. Stop remains available.'; controls();
+    if (hadFocus) $('share-stop').focus();
+    shareTimer = setTimeout(shareBatch, 0);
+  });
+  $('share-stop').addEventListener('click', function () { stopShares('Stopped.'); });
   function download(name, text) {
     var url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })), link = document.createElement('a');
     link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove();

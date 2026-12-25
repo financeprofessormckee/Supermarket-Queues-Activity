@@ -75,5 +75,31 @@
       metric('Observed change range', signed(summary.min) + ' to ' + signed(summary.max), 'time units per shopper'));
     area.append(grid, el('p', summary.empty + ' empty trials excluded. The table identifies the exact seeds; this summary does not establish a universal ranking.', 'help'));
   }
-  root.SupermarketLabView = { results: results, trials: trials };
+  function shareTable(caption, headings, rows) {
+    var wrap = el('div', '', 'table-scroll'), table = el('table'), head = el('thead'), body = el('tbody'), top = el('tr');
+    wrap.setAttribute('tabindex', '0'); wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', caption);
+    headings.forEach(function (text) { var cell = el('th', text); cell.setAttribute('scope', 'col'); top.append(cell); });
+    rows.forEach(function (row) {
+      var line = el('tr');
+      row.forEach(function (text, i) { var cell = el(i ? 'td' : 'th', String(text)); if (!i) cell.setAttribute('scope', 'row'); line.append(cell); });
+      body.append(line);
+    });
+    head.append(top); table.append(el('caption', caption), head, body); wrap.append(table);
+    return wrap;
+  }
+  function shares(summary) {
+    var area = document.getElementById('share-results');
+    area.replaceChildren();
+    if (!summary) return;
+    if (!summary.count) { area.append(el('p', 'No shoppers arrived in these runs, so there are no times to compare.')); return; }
+    function change(group) { return group.count ? signed(group.mean) : 'No shoppers'; }
+    area.append(
+      el('p', 'Lowest average total time among the five shares tested: ' + summary.best.map(function (s) { return s + '%'; }).join(', ') + ' searching.', 'decision-total'),
+      shareTable('Average total time at each search share', ['Share searching', 'Searchers', 'All shoppers', 'Average total time'],
+        summary.levels.map(function (l) { return [l.share + '%', l.searchers, l.count, l.mean.toFixed(2)]; })),
+      shareTable('Change in average total time when more shoppers search', ['Share rises', 'New searchers', 'Their change', 'Everyone else', 'Their change', 'All shoppers: change'],
+        summary.steps.map(function (s) { return [s.from + '% to ' + s.to + '%', s.switched.count, change(s.switched), s.others.count, change(s.others), change(s.all)]; })),
+      el('p', 'A minus sign means less time in the store. Each row follows the same people before and after the share rises. New searchers switch together, so their change is not what one shopper would gain by searching alone.', 'help'));
+  }
+  root.SupermarketLabView = { results: results, trials: trials, shares: shares };
 })(typeof self !== 'undefined' ? self : this);
